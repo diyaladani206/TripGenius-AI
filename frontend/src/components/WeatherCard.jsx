@@ -23,7 +23,11 @@ function WeatherCard({ destination }) {
         setWeather(data);
       } catch (err) {
         console.error("Weather error:", err);
-        setError("Unable to load weather.");
+        const message =
+          err?.message === "Failed to fetch"
+            ? "Unable to reach weather service. Please check your connection."
+            : err?.message || "Unable to load weather.";
+        setError(message);
       } finally {
         setLoading(false);
       }
