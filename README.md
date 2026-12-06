@@ -1,101 +1,37 @@
-# ✈️ TripGenius AI
+# TripGenius AI 🌍✈️
 
-> AI-powered full-stack travel planner that creates personalized travel itineraries based on your destination, dates, budget, number of travelers, and travel style.
+An AI-powered travel planner that helps users generate personalized travel itineraries based on their destination, travel dates and budget.
 
-## 🌍 Overview
+## 🌐 Live Demo
+[Visit TripGenius AI](https://trip-genius-ai-five.vercel.app/)
 
-TripGenius AI is a full-stack travel planning web application that helps users plan personalized trips using Artificial Intelligence.
-
-Users can create an account, generate AI-powered itineraries, view weather information, explore destination maps, save trips, modify saved trips, and manage their travel plans from a personal dashboard.
-
-The application combines a modern React frontend with a Spring Boot backend, MySQL database, JWT authentication, and Gemini AI.
-
----
+## 💻 GitHub Repository
+[View Source Code](https://github.com/diyaladini206/TripGenius-AI)
 
 ## ✨ Features
-
-### 🔐 Authentication
-- User registration
-- Secure login
-- JWT-based authentication
-- BCrypt password hashing
-- Protected routes
-- Logout functionality
-
-### 🤖 AI Trip Planning
-- Gemini AI-powered itinerary generation
-- Personalized day-by-day travel plans
-- Dynamic itinerary based on selected dates
-- Budget-aware planning
-- Travel-style-based recommendations
-- Traveler-aware itinerary generation
-
-### 🌦️ Travel Information
-- Current weather information
-- Temperature
-- Humidity
-- Wind speed
-- Interactive destination map
-- Hotels section
-- Restaurants section
-- Attractions section
-
-### 💾 Trip Management
-- Save generated trips
-- View saved trips
-- Modify trips
-- Delete trips
-- My Trips dashboard
-- User-specific trip storage
-
----
+- AI-powered travel itinerary generation
+- User registration and login
+- Destination exploration
+- Trip management and saving
+- Budget planning
+- Weather and map integrations
 
 ## 🛠️ Tech Stack
+- Frontend: React.js, Vite
+- Backend: Java, Spring Boot
+- Database: TiDB Cloud (MySQL compatible)
+- AI: Gemini API
+- Deployment: Vercel, Render
 
-### Frontend
-- React
-- Vite
-- JavaScript
-- Tailwind CSS
-- React Router
-- React Icons
+## 📸 Screenshots
+Add screenshots of the homepage, destinations, planner, generated itinerary and trip details here.
 
-### Backend
-- Java
-- Spring Boot
-- Spring Data JPA
-- Spring Security
-- JWT
-- BCrypt
-- Maven
+## 🚀 Deployment
+- Frontend hosted on Vercel
+- Backend hosted on Render
+- Database hosted on TiDB Cloud
 
-### Database
-- MySQL
+## 👩‍💻 Developer
+Diya Ladani
 
-### AI & APIs
-- Google Gemini API
-- Weather API
-- Map integration
-
----
-
-## 🏗️ Architecture
-
-```text
-                    TripGenius AI
-                          │
-             ┌────────────┴────────────┐
-             │                         │
-        React + Vite              Spring Boot
-        Frontend                  Backend API
-             │                         │
-             │                  ┌──────┴──────┐
-             │                  │             │
-             │                JWT          Gemini AI
-             │              Security
-             │                  │
-             └────────────┬─────┘
-                          │
-                        MySQL
-                          │
-                    Users + Trips
+Built as a learning project to explore full-stack development, AI integration, database connectivity and cloud deployment.
