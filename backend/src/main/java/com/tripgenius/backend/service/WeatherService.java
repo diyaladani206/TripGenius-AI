@@ -30,9 +30,8 @@ public class WeatherService {
 
     @Autowired
     public WeatherService(
-            RestClient.Builder restClientBuilder,
             @Value("${app.weather.api-key:}") String apiKey) {
-        this(buildRestClient(restClientBuilder), apiKey);
+        this(buildRestClient(), apiKey);
     }
 
     WeatherService(RestClient restClient, String apiKey) {
@@ -40,12 +39,12 @@ public class WeatherService {
         this.apiKey = apiKey != null ? apiKey.trim() : "";
     }
 
-    private static RestClient buildRestClient(RestClient.Builder restClientBuilder) {
+    private static RestClient buildRestClient() {
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(5));
         requestFactory.setReadTimeout(Duration.ofSeconds(8));
 
-        return restClientBuilder
+        return RestClient.builder()
                 .baseUrl(OPEN_WEATHER_BASE_URL)
                 .requestFactory(requestFactory)
                 .build();
