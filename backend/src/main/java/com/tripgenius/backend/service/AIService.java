@@ -26,7 +26,7 @@ import java.util.function.UnaryOperator;
 public class AIService {
 
     private static final Logger log = LoggerFactory.getLogger(AIService.class);
-    private static final String MODEL_NAME = "gemini-3.8-flash";
+    private static final String MODEL_NAME = "gemini-3.5-flash-lite";
     private static final int REQUEST_TIMEOUT_MS = 30_000;
 
     private final UnaryOperator<String> contentGenerator;
