@@ -3,27 +3,60 @@ package com.tripgenius.backend.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.genai.Client;
+import com.google.genai.errors.ApiException;
+import com.google.genai.errors.GenAiIOException;
 import com.google.genai.types.GenerateContentResponse;
+import com.google.genai.types.HttpOptions;
+import com.google.genai.types.HttpRetryOptions;
 import com.tripgenius.backend.dto.ItineraryResponse;
-
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.io.InterruptedIOException;
+import java.net.SocketTimeoutException;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeoutException;
+import java.util.function.UnaryOperator;
 
 @Service
 public class AIService {
 
-   private final Client client;
-private final ObjectMapper objectMapper;
+    private static final Logger log = LoggerFactory.getLogger(AIService.class);
+    private static final String MODEL_NAME = "gemini-3.8-flash";
+    private static final int REQUEST_TIMEOUT_MS = 30_000;
 
-public AIService() {
-    this.client = new Client();
-    this.objectMapper = new ObjectMapper();
-}
+    private final UnaryOperator<String> contentGenerator;
+    private final ObjectMapper objectMapper;
 
+    @Autowired
+    public AIService() {
+        HttpOptions httpOptions = HttpOptions.builder()
+                .timeout(REQUEST_TIMEOUT_MS)
+                .retryOptions(HttpRetryOptions.builder().attempts(1).build())
+                .build();
+        Client client = Client.builder()
+                .httpOptions(httpOptions)
+                .build();
+
+        this.contentGenerator = prompt -> {
+            GenerateContentResponse response =
+                    client.models.generateContent(MODEL_NAME, prompt, null);
+            return response != null ? response.text() : null;
+        };
+        this.objectMapper = new ObjectMapper();
+    }
+
+    AIService(UnaryOperator<String> contentGenerator) {
+        this.contentGenerator = contentGenerator;
+        this.objectMapper = new ObjectMapper();
+    }
 
     public List<ItineraryResponse.DayPlan> generateItinerary(
-            String destination, 
+            String destination,
             String startDate,
             String endDate,
             int travelers,
@@ -95,17 +128,36 @@ public AIService() {
                 travelStyle
         );
 
-        GenerateContentResponse response =
-                client.models.generateContent(
-                        "gemini-3.8-flash",
-                        prompt,
-                        null
+        String aiResponse;
+        try {
+            aiResponse = contentGenerator.apply(prompt);
+        } catch (ApiException ex) {
+            throw mapApiException(ex);
+        } catch (GenAiIOException ex) {
+            throw mapIoException(ex);
+        } catch (RuntimeException ex) {
+            if (isTimeoutException(ex)) {
+                log.warn("Gemini request timed out");
+                throw new AIServiceException(
+                        HttpStatus.GATEWAY_TIMEOUT,
+                        "AI request timed out. Please try again."
                 );
+            }
+            log.warn("Unexpected Gemini client failure: {}", ex.getClass().getSimpleName());
+            throw new AIServiceException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Unable to generate itinerary right now. Please try again later."
+            );
+        }
 
-        String aiResponse = response.text();
+        if (aiResponse == null || aiResponse.isBlank()) {
+            throw new AIServiceException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Unable to generate itinerary right now. Please try again later."
+            );
+        }
 
         try {
-
             // Remove markdown code fences if Gemini accidentally adds them
             aiResponse = aiResponse
                     .replace("```json", "")
@@ -116,14 +168,85 @@ public AIService() {
                     aiResponse,
                     new TypeReference<List<ItineraryResponse.DayPlan>>() {}
             );
-
         } catch (Exception e) {
-
-            throw new RuntimeException(
-                    "Failed to parse Gemini itinerary response: "
-                            + aiResponse,
-                    e
+            log.warn("Failed to parse Gemini itinerary JSON: {}", e.getClass().getSimpleName());
+            throw new AIServiceException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Unable to generate itinerary right now. Please try again later."
             );
+        }
+    }
+
+    private AIServiceException mapApiException(ApiException ex) {
+        int statusCode = ex.code();
+        log.warn("Gemini API error code={} status={}", statusCode, ex.status());
+
+        if (statusCode == HttpStatus.TOO_MANY_REQUESTS.value()) {
+            return new AIServiceException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "AI request limit reached. Please try again later."
+            );
+        }
+        if (statusCode == HttpStatus.SERVICE_UNAVAILABLE.value()) {
+            return new AIServiceException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "AI service is temporarily busy. Please try again shortly."
+            );
+        }
+        if (statusCode == HttpStatus.GATEWAY_TIMEOUT.value()) {
+            return new AIServiceException(
+                    HttpStatus.GATEWAY_TIMEOUT,
+                    "AI request timed out. Please try again."
+            );
+        }
+        return new AIServiceException(
+                HttpStatus.BAD_GATEWAY,
+                "Unable to generate itinerary right now. Please try again later."
+        );
+    }
+
+    private AIServiceException mapIoException(GenAiIOException ex) {
+        if (isTimeoutException(ex)) {
+            log.warn("Gemini network call timed out");
+            return new AIServiceException(
+                    HttpStatus.GATEWAY_TIMEOUT,
+                    "AI request timed out. Please try again."
+            );
+        }
+        log.warn("Gemini network failure: {}", ex.getClass().getSimpleName());
+        return new AIServiceException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "AI service is temporarily busy. Please try again shortly."
+        );
+    }
+
+    private boolean isTimeoutException(Throwable throwable) {
+        Throwable current = throwable;
+        for (int depth = 0; current != null && depth < 10; depth++) {
+            if (current instanceof SocketTimeoutException || current instanceof TimeoutException) {
+                return true;
+            }
+            if (current instanceof InterruptedIOException) {
+                String message = current.getMessage();
+                if (message != null && message.toLowerCase(Locale.ROOT).contains("timeout")) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
+    }
+
+    public static class AIServiceException extends RuntimeException {
+        private final HttpStatus status;
+
+        public AIServiceException(HttpStatus status, String message) {
+            super(message);
+            this.status = status;
+        }
+
+        public HttpStatus getStatus() {
+            return status;
         }
     }
 }

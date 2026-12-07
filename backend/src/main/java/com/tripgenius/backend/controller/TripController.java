@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.security.Principal;
 
 @RestController
@@ -116,5 +117,11 @@ public class TripController {
         );
 
         return response;
+    }
+
+    @ExceptionHandler(AIService.AIServiceException.class)
+    public ResponseEntity<Map<String, String>> handleAiServiceException(AIService.AIServiceException ex) {
+        return ResponseEntity.status(ex.getStatus())
+                .body(Map.of("message", ex.getMessage()));
     }
 }
