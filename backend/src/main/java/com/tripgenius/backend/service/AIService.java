@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeoutException;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 @Service
 public class AIService {
@@ -28,6 +29,12 @@ public class AIService {
     private static final Logger log = LoggerFactory.getLogger(AIService.class);
     private static final String MODEL_NAME = "gemini-3.5-flash-lite";
     private static final int REQUEST_TIMEOUT_MS = 30_000;
+    private static final int MAX_ERROR_MESSAGE_LENGTH = 500;
+    private static final Pattern API_KEY_PATTERN = Pattern.compile("AIza[0-9A-Za-z_-]{8,}");
+    private static final Pattern AUTHORIZATION_PATTERN = Pattern.compile(
+            "(?i)(authorization\\s*[:=]\\s*)(?:(?:bearer|basic)\\s+)?[^\\s,;]+");
+    private static final Pattern CREDENTIAL_PATTERN = Pattern.compile(
+            "(?i)([\"']?(?:x-goog-api-key|x-api-key|api[_-]?key|key|access[_-]?token|password|client[_-]?secret)[\"']?\\s*[:=]\\s*)(\"[^\"]*\"|'[^']*'|[^\\s,;&]+)");
 
     private final UnaryOperator<String> contentGenerator;
     private final ObjectMapper objectMapper;
@@ -179,7 +186,13 @@ public class AIService {
 
     private AIServiceException mapApiException(ApiException ex) {
         int statusCode = ex.code();
-        log.warn("Gemini API error code={} status={}", statusCode, ex.status());
+        log.warn(
+                "Gemini API error type={} httpStatus={} status={} message={}",
+                ex.getClass().getSimpleName(),
+                statusCode,
+                ex.status(),
+                sanitizeErrorMessage(ex.message())
+        );
 
         if (statusCode == HttpStatus.TOO_MANY_REQUESTS.value()) {
             return new AIServiceException(
@@ -213,11 +226,35 @@ public class AIService {
                     "AI request timed out. Please try again."
             );
         }
-        log.warn("Gemini network failure: {}", ex.getClass().getSimpleName());
+        Throwable cause = ex.getCause();
+        log.warn(
+                "Gemini network failure type={} causeType={} causeMessage={}",
+                ex.getClass().getSimpleName(),
+                cause != null ? cause.getClass().getSimpleName() : "none",
+                sanitizeErrorMessage(cause != null ? cause.getMessage() : ex.getMessage())
+        );
         return new AIServiceException(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "AI service is temporarily busy. Please try again shortly."
         );
+    }
+
+    private String sanitizeErrorMessage(String message) {
+        if (message == null || message.isBlank()) {
+            return "[no provider message]";
+        }
+
+        String sanitized = message
+                .replaceAll("\\p{Cntrl}", " ")
+                .replaceAll("\\s+", " ");
+        sanitized = AUTHORIZATION_PATTERN.matcher(sanitized).replaceAll("$1[REDACTED]");
+        sanitized = CREDENTIAL_PATTERN.matcher(sanitized).replaceAll("$1[REDACTED]");
+        sanitized = API_KEY_PATTERN.matcher(sanitized).replaceAll("[REDACTED]");
+
+        if (sanitized.length() > MAX_ERROR_MESSAGE_LENGTH) {
+            return sanitized.substring(0, MAX_ERROR_MESSAGE_LENGTH) + "...";
+        }
+        return sanitized;
     }
 
     private boolean isTimeoutException(Throwable throwable) {
